@@ -1,0 +1,322 @@
+
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:var(--font-sans);}
+  .wrap{padding:.5rem 0;}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.75rem;}
+  button{cursor:pointer;border:0.5px solid var(--color-border-secondary);background:transparent;color:var(--color-text-primary);border-radius:8px;padding:6px 14px;font-size:12px;}
+  button:hover{background:var(--color-background-secondary);}
+  button.on{background:#E6F1FB;color:#0C447C;border-color:#85B7EB;font-weight:500;}
+  button.warn.on{background:#FAEEDA;color:#633806;border-color:#EF9F27;}
+  .fbar{background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:8px;padding:.4rem .8rem;font-size:12px;font-family:var(--font-mono);color:var(--color-text-primary);margin:.5rem 0;}
+  .srow{display:flex;align-items:center;gap:10px;margin:.4rem 0;font-size:12px;color:var(--color-text-secondary);}
+  .srow input{flex:1;}
+  .sval{font-family:var(--font-mono);min-width:38px;color:var(--color-text-primary);}
+  canvas{display:block;width:100%;border:0.5px solid var(--color-border-tertiary);border-radius:8px;background:#fff;}
+  .leg{display:flex;gap:14px;margin-top:.5rem;flex-wrap:wrap;}
+  .li{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--color-text-secondary);}
+  .lb{width:16px;height:3px;border-radius:2px;}
+</style>
+
+<div class="wrap">
+  <div style="font-size:15px;font-weight:500;color:var(--color-text-primary);margin-bottom:.6rem;">Transformaciones geométricas lineales</div>
+
+  <div class="tabs" id="tabs">
+    <button class="on" onclick="setTab(0)">Escalamiento</button>
+    <button onclick="setTab(1)">Rotación</button>
+    <button onclick="setTab(2)">Reflexión</button>
+    <button onclick="setTab(3)">Proyección</button>
+  </div>
+
+  <div id="ctrl0">
+    <div class="fbar" id="f0">T(x, y) = (k·x,  k·y)   —   A = [k, 0; 0, k]</div>
+    <div class="srow">
+      <span>Factor k</span>
+      <input type="range" min="0.2" max="2.8" step="0.1" value="2" id="rk">
+      <span class="sval" id="vk">2.0</span>
+      <button class="warn" id="bk" onclick="animScale()">Animar</button>
+    </div>
+  </div>
+
+  <div id="ctrl1" style="display:none">
+    <div class="fbar">T(x, y) = (x·cosθ − y·sinθ,  x·sinθ + y·cosθ)   —   A = [cosθ, −sinθ; sinθ, cosθ]</div>
+    <div class="srow">
+      <span>Ángulo θ</span>
+      <input type="range" min="0" max="359" step="1" value="45" id="ra">
+      <span class="sval" id="va">45°</span>
+      <button class="warn" id="ba" onclick="animRot()">Animar</button>
+    </div>
+  </div>
+
+  <div id="ctrl2" style="display:none">
+    <div class="tabs" style="margin-bottom:.4rem;" id="rtabs">
+      <button class="on" onclick="setRef(0)">Eje x</button>
+      <button onclick="setRef(1)">Eje y</button>
+      <button onclick="setRef(2)">y = x</button>
+      <button onclick="setRef(3)">y = −x</button>
+    </div>
+    <div class="fbar" id="fref">T(x, y) = (x, −y)   —   A = [1, 0; 0, −1]</div>
+  </div>
+
+  <div id="ctrl3" style="display:none">
+    <div class="tabs" style="margin-bottom:.4rem;" id="ptabs">
+      <button class="on" onclick="setPrj(0)">Sobre eje x</button>
+      <button onclick="setPrj(1)">Sobre eje y</button>
+    </div>
+    <div class="fbar" id="fprj">T(x, y) = (x, 0)   —   A = [1, 0; 0, 0]</div>
+  </div>
+
+  <canvas id="cv" height="340"></canvas>
+
+  <div class="leg">
+    <div class="li"><div class="lb" style="background:#1a6eb5"></div>Original</div>
+    <div class="li"><div class="lb" style="background:#d45a20"></div>Transformada</div>
+    <div class="li"><div class="lb" style="background:#b8a000;border-top:1.5px dashed #b8a000;height:0"></div>Eje / auxiliar</div>
+  </div>
+</div>
+
+<script>
+var cv = document.getElementById('cv');
+var ctx = cv.getContext('2d');
+var W = 520, H = 340;
+cv.width = W; cv.height = H;
+var OX = W/2, OY = H/2, SC = 46;
+
+var tab = 0, refMode = 0, prjMode = 0;
+var animId = null;
+
+var SQ = [{x:0.4,y:0.3},{x:2.1,y:0.3},{x:2.1,y:1.4},{x:0.4,y:1.4}];
+
+function px(x){ return OX + x*SC; }
+function py(y){ return OY - y*SC; }
+
+function clear(){
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0,0,W,H);
+}
+
+function grid(){
+  ctx.strokeStyle = '#e8e8e8';
+  ctx.lineWidth = 0.5;
+  for(var i=-5;i<=5;i++){
+    ctx.beginPath(); ctx.moveTo(px(i),0); ctx.lineTo(px(i),H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0,py(i)); ctx.lineTo(W,py(i)); ctx.stroke();
+  }
+  ctx.strokeStyle = '#999';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0,OY); ctx.lineTo(W,OY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(OX,0); ctx.lineTo(OX,H); ctx.stroke();
+  ctx.fillStyle = '#aaa';
+  ctx.font = '10px monospace';
+  ctx.textAlign = 'center';
+  for(var i=-4;i<=4;i++){
+    if(i===0) continue;
+    ctx.fillText(i, px(i), OY+14);
+    ctx.textAlign = 'right';
+    ctx.fillText(i, OX-5, py(i)+4);
+    ctx.textAlign = 'center';
+  }
+  ctx.fillStyle = '#888';
+  ctx.font = '11px sans-serif';
+  ctx.fillText('x', W-10, OY-6);
+  ctx.textAlign = 'left';
+  ctx.fillText('y', OX+5, 12);
+  ctx.textAlign = 'center';
+}
+
+function drawPoly(pts, fill, stroke, dash){
+  ctx.beginPath();
+  ctx.moveTo(px(pts[0].x), py(pts[0].y));
+  for(var i=1;i<pts.length;i++) ctx.lineTo(px(pts[i].x), py(pts[i].y));
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2;
+  if(dash){ ctx.setLineDash(dash); } else { ctx.setLineDash([]); }
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawSeg(x1,y1,x2,y2,col,lw,dash){
+  ctx.beginPath();
+  ctx.moveTo(px(x1),py(y1));
+  ctx.lineTo(px(x2),py(y2));
+  ctx.strokeStyle = col;
+  ctx.lineWidth = lw||1;
+  if(dash){ ctx.setLineDash(dash); } else { ctx.setLineDash([]); }
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function txt(s,x,y,col,sz,align){
+  ctx.fillStyle = col||'#333';
+  ctx.font = (sz||11)+'px monospace';
+  ctx.textAlign = align||'left';
+  ctx.fillText(s, px(x), py(y));
+}
+
+function draw(){
+  clear(); grid();
+  var k = parseFloat(document.getElementById('rk').value);
+  var deg = parseFloat(document.getElementById('ra').value);
+  document.getElementById('vk').textContent = k.toFixed(1);
+  document.getElementById('va').textContent = deg+'°';
+
+  if(tab===0){
+    var tr = SQ.map(function(p){ return {x:k*p.x, y:k*p.y}; });
+    drawPoly(SQ, 'rgba(26,110,181,0.15)', '#1a6eb5');
+    drawPoly(tr, 'rgba(212,90,32,0.15)', '#d45a20', [6,3]);
+    SQ.forEach(function(p,i){
+      drawSeg(p.x,p.y,tr[i].x,tr[i].y,'#bbb',0.8,[4,3]);
+    });
+    txt('Original', SQ[0].x, SQ[3].y+0.3, '#1a6eb5', 11);
+    txt('k='+k.toFixed(1), tr[1].x+0.1, tr[2].y+0.3, '#d45a20', 11);
+  }
+
+  else if(tab===1){
+    var th = deg*Math.PI/180;
+    var rot = SQ.map(function(p){
+      return { x: p.x*Math.cos(th)-p.y*Math.sin(th), y: p.x*Math.sin(th)+p.y*Math.cos(th) };
+    });
+    drawPoly(SQ, 'rgba(26,110,181,0.15)', '#1a6eb5');
+    drawPoly(rot, 'rgba(212,90,32,0.15)', '#d45a20', [6,3]);
+    var r = 0.55;
+    ctx.beginPath();
+    ctx.arc(OX, OY, r*SC, 0, -th, th>0);
+    ctx.strokeStyle='#d45a20'; ctx.lineWidth=1; ctx.setLineDash([4,3]); ctx.stroke(); ctx.setLineDash([]);
+    txt('θ='+deg+'°', 0.8, r+0.15, '#d45a20', 11);
+    txt('Original', SQ[0].x, SQ[3].y+0.3, '#1a6eb5', 11);
+    txt('Rotada', rot[2].x+0.1, rot[2].y+0.15, '#d45a20', 11);
+  }
+
+  else if(tab===2){
+    var refFns = [
+      function(p){ return {x:p.x, y:-p.y}; },
+      function(p){ return {x:-p.x, y:p.y}; },
+      function(p){ return {x:p.y, y:p.x}; },
+      function(p){ return {x:-p.y, y:-p.x}; }
+    ];
+    var axLines = [
+      [[-4.5,0],[4.5,0]],
+      [[0,-3.2],[0,3.2]],
+      [[-2.8,-2.8],[2.8,2.8]],
+      [[2.8,-2.8],[-2.8,2.8]]
+    ];
+    var axLabels = ['eje x','eje y','y = x','y = −x'];
+    var ax = axLines[refMode];
+    drawSeg(ax[0][0],ax[0][1],ax[1][0],ax[1][1],'#b8a000',1.2,[7,4]);
+    txt(axLabels[refMode], ax[1][0]+0.1, ax[1][1]+0.2, '#b8a000', 11);
+    var tr = SQ.map(refFns[refMode]);
+    drawPoly(SQ, 'rgba(26,110,181,0.15)', '#1a6eb5');
+    drawPoly(tr, 'rgba(212,90,32,0.15)', '#d45a20', [6,3]);
+    SQ.forEach(function(p,i){
+      drawSeg(p.x,p.y,tr[i].x,tr[i].y,'#ccc',0.8,[4,3]);
+    });
+    txt('Original', SQ[0].x, SQ[3].y+0.3, '#1a6eb5', 11);
+    txt('Reflejo', tr[1].x+0.1, tr[2].y+0.25, '#d45a20', 11);
+  }
+
+  else if(tab===3){
+    var trFn = prjMode===0
+      ? function(p){ return {x:p.x, y:0}; }
+      : function(p){ return {x:0, y:p.y}; };
+    var tr = SQ.map(trFn);
+    drawPoly(SQ, 'rgba(26,110,181,0.15)', '#1a6eb5');
+    SQ.forEach(function(p,i){
+      drawSeg(p.x,p.y,tr[i].x,tr[i].y,'#ccc',0.8,[4,3]);
+    });
+    if(prjMode===0){
+      var xs = tr.map(function(p){ return px(p.x); });
+      ctx.beginPath();
+      ctx.moveTo(Math.min(xs[0],xs[1]),OY);
+      ctx.lineTo(Math.max(xs[0],xs[1]),OY);
+      ctx.strokeStyle='#d45a20'; ctx.lineWidth=4; ctx.setLineDash([]); ctx.stroke();
+      txt('Proyección sobre eje x', SQ[0].x, -0.35, '#d45a20', 11);
+    } else {
+      var ys = tr.map(function(p){ return py(p.y); });
+      ctx.beginPath();
+      ctx.moveTo(OX, Math.min(ys[2],ys[3]));
+      ctx.lineTo(OX, Math.max(ys[0],ys[1]));
+      ctx.strokeStyle='#d45a20'; ctx.lineWidth=4; ctx.setLineDash([]); ctx.stroke();
+      txt('Proyección eje y', -2.8, (SQ[0].y+SQ[2].y)/2, '#d45a20', 11);
+    }
+    txt('Original', SQ[0].x, SQ[3].y+0.3, '#1a6eb5', 11);
+  }
+}
+
+function setTab(n){
+  stopAnim();
+  tab = n;
+  [0,1,2,3].forEach(function(i){
+    document.getElementById('ctrl'+i).style.display = i===n?'':'none';
+  });
+  document.querySelectorAll('#tabs button').forEach(function(b,i){ b.classList.toggle('on',i===n); });
+  draw();
+}
+
+function setRef(n){
+  refMode = n;
+  var fmls = [
+    'T(x, y) = (x, −y)   —   A = [1, 0; 0, −1]',
+    'T(x, y) = (−x, y)   —   A = [−1, 0; 0, 1]',
+    'T(x, y) = (y, x)    —   A = [0, 1; 1, 0]',
+    'T(x, y) = (−y, −x)  —   A = [0, −1; −1, 0]'
+  ];
+  document.getElementById('fref').textContent = fmls[n];
+  document.querySelectorAll('#rtabs button').forEach(function(b,i){ b.classList.toggle('on',i===n); });
+  draw();
+}
+
+function setPrj(n){
+  prjMode = n;
+  var fmls = [
+    'T(x, y) = (x, 0)   —   A = [1, 0; 0, 0]',
+    'T(x, y) = (0, y)   —   A = [0, 0; 0, 1]'
+  ];
+  document.getElementById('fprj').textContent = fmls[n];
+  document.querySelectorAll('#ptabs button').forEach(function(b,i){ b.classList.toggle('on',i===n); });
+  draw();
+}
+
+function stopAnim(){
+  if(animId){ clearInterval(animId); animId=null; }
+  var bk=document.getElementById('bk');
+  var ba=document.getElementById('ba');
+  if(bk){ bk.textContent='Animar'; bk.classList.remove('on'); }
+  if(ba){ ba.textContent='Animar'; ba.classList.remove('on'); }
+}
+
+function animScale(){
+  var btn = document.getElementById('bk');
+  if(animId){ stopAnim(); return; }
+  btn.textContent='Detener'; btn.classList.add('on');
+  var sl = document.getElementById('rk');
+  var v = parseFloat(sl.value), dir = 1;
+  animId = setInterval(function(){
+    v += dir*0.04;
+    if(v>=2.8){ dir=-1; } if(v<=0.2){ dir=1; }
+    sl.value = v;
+    draw();
+  }, 30);
+}
+
+function animRot(){
+  var btn = document.getElementById('ba');
+  if(animId){ stopAnim(); return; }
+  btn.textContent='Detener'; btn.classList.add('on');
+  var sl = document.getElementById('ra');
+  var v = parseFloat(sl.value);
+  animId = setInterval(function(){
+    v = (v+1.2)%360;
+    sl.value = v;
+    draw();
+  }, 20);
+}
+
+document.getElementById('rk').addEventListener('input', draw);
+document.getElementById('ra').addEventListener('input', draw);
+
+draw();
+</script>
